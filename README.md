@@ -58,6 +58,16 @@ python -m quant_lab.cli run-sample
 pytest backend/tests
 ```
 
+소규모 자동 점검:
+
+```bash
+python -m quant_lab.cli smoke-test
+```
+
+이 명령은 기본 대형주 30개로 `2022-01-03 ~ 2024-12-30` 가격 수집, universe 보정, 데이터 검증, 백테스트, 리스크 요약 출력을 한 번에 실행합니다. 전체 KRX 종목 목록 조회에서 `KRX_ID/KRX_PW` 경고가 떠도 직접 지정한 종목 가격이 수집되면 점검은 계속됩니다.
+
+백테스트 요약의 핵심 성과는 첫 포트폴리오 편입 이후 구간만 사용합니다. 최소 가격 이력 조건 때문에 종목을 담지 못한 초기 구간은 `warmup_months`로 표시하고, 전체 기간 참고 성과는 `full_period_performance`에 따로 저장합니다.
+
 설정 확인:
 
 ```bash
@@ -73,7 +83,7 @@ python -m quant_lab.cli fetch-prices --start 2018-01-01 --end 2026-04-27
 백테스트 실행:
 
 ```bash
-python -m quant_lab.cli run-backtest --config backend/config/strategy.yaml
+python -m quant_lab.cli --config backend/config/strategy.yaml run-backtest
 ```
 
 전체 파이프라인:

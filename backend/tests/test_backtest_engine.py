@@ -18,7 +18,10 @@ def test_run_backtest_writes_expected_result_files():
     )
 
     assert result.summary["reliability"]["grade"] == "D"
+    assert result.summary["evaluation"]["warmup_months"] > 0
+    assert result.summary["evaluation"]["evaluated_months"] > 0
     assert result.summary["performance"]["mdd"] <= 0
+    assert "full_period_performance" in result.summary
     assert result.summary["performance"]["turnover"] >= 0
     for filename in [
         "backtest_summary.json",

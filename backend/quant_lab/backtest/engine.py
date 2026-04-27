@@ -89,15 +89,18 @@ def run_backtest(
     monthly = pd.DataFrame(monthly_rows)
     monthly["equity"] = (1 + monthly["strategy_return_after_cost"]).cumprod()
     monthly["benchmark_equity"] = (1 + monthly["benchmark_return"]).cumprod()
+    evaluated_monthly, evaluation = _evaluation_window(monthly)
     equity = monthly[["date", "equity", "benchmark_equity"]].copy()
     selected = pd.concat(selected_rows, ignore_index=True) if selected_rows else pd.DataFrame()
     excluded_all = pd.concat(excluded_rows, ignore_index=True) if excluded_rows else pd.DataFrame(columns=["date", "ticker", "name", "market", "reasons"])
     reliability = reliability_grade(source)
-    risk_warnings = _risk_warnings(monthly, excluded_all, source)
+    risk_warnings = _risk_warnings(monthly, excluded_all, source, evaluation)
     summary = {
         "project": config["project"],
         "period": {"start": str(prices["date"].min().date()), "end": str(prices["date"].max().date())},
-        "performance": summarize_monthly_returns(monthly),
+        "evaluation": evaluation,
+        "performance": summarize_monthly_returns(evaluated_monthly),
+        "full_period_performance": summarize_monthly_returns(monthly),
         "reliability": {
             "grade": reliability.grade,
             "reason": reliability.reason,
@@ -192,13 +195,46 @@ def _sector_exposure_rows(portfolio: pd.DataFrame, date: pd.Timestamp) -> list[d
     return rows
 
 
-def _risk_warnings(monthly: pd.DataFrame, excluded: pd.DataFrame, source: str) -> list[str]:
+def _evaluation_window(monthly: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    if monthly.empty:
+        return monthly, {
+            "start": None,
+            "end": None,
+            "warmup_months": 0,
+            "evaluated_months": 0,
+            "note": "평가 가능한 월별 수익률이 없습니다.",
+        }
+
+    active = monthly.index[monthly["selected_count"] > 0].tolist()
+    if not active:
+        return monthly.iloc[0:0].copy(), {
+            "start": None,
+            "end": None,
+            "warmup_months": len(monthly),
+            "evaluated_months": 0,
+            "note": "최소 가격 이력 조건을 통과한 포트폴리오가 없어 성과 평가는 비어 있습니다.",
+        }
+
+    first_active = active[0]
+    evaluated = monthly.iloc[first_active:].copy()
+    return evaluated, {
+        "start": str(evaluated["date"].iloc[0]),
+        "end": str(evaluated["date"].iloc[-1]),
+        "warmup_months": int(first_active),
+        "evaluated_months": int(len(evaluated)),
+        "note": "핵심 성과는 첫 포트폴리오 편입 이후 구간만 사용합니다. 이전 구간은 가격 이력 확보용 warm-up입니다.",
+    }
+
+
+def _risk_warnings(monthly: pd.DataFrame, excluded: pd.DataFrame, source: str, evaluation: dict) -> list[str]:
     warnings = [
         "수익률보다 MDD, 회전율, 거래비용 반영 후 성과를 우선 확인하세요.",
         "현재 결과는 투자 조언 또는 수익 보장이 아닙니다.",
     ]
     if source == "sample":
         warnings.append("샘플 데이터 기반 결과이므로 전략 성과 판단에는 사용할 수 없습니다.")
+    if evaluation.get("warmup_months", 0):
+        warnings.append(f"초기 {evaluation['warmup_months']}개월은 가격 이력 확보용 warm-up으로 핵심 성과 계산에서 제외했습니다.")
     if not monthly.empty and monthly["risk_off"].any():
         warnings.append("일부 구간에서 시장 레짐 위험 국면이 감지되어 현금 비중이 확대되었습니다.")
     if not excluded.empty:

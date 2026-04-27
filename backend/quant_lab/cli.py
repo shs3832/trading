@@ -8,6 +8,7 @@ import pandas as pd
 
 from quant_lab.backtest.engine import run_backtest
 from quant_lab.config import load_config
+from quant_lab.data.curated_universe import DEFAULT_SMOKE_TICKERS, curated_universe_for
 from quant_lab.data.pykrx_provider import PykrxPriceProvider, fetch_kodex200_benchmark, fetch_market_universe
 from quant_lab.data.sample_data import write_sample_data
 from quant_lab.data.storage import raw_path, read_csv, result_path, write_csv
@@ -25,6 +26,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("show-config")
     sub.add_parser("run-sample")
+
+    smoke = sub.add_parser("smoke-test")
+    smoke.add_argument("--start", default="2022-01-03")
+    smoke.add_argument("--end", default="2024-12-30")
+    smoke.add_argument("--tickers", nargs="*", default=None)
 
     fetch = sub.add_parser("fetch-prices")
     fetch.add_argument("--start", required=True)
@@ -67,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "run-sample":
         return _run_sample(config)
+    if args.command == "smoke-test":
+        return _smoke_test(args, config)
     if args.command == "fetch-prices":
         return _fetch_prices(args.start, args.end, args.tickers)
     if args.command == "validate-data":
@@ -104,6 +112,31 @@ def _run_sample(config: dict) -> int:
     print(f"sample data written: {paths}")
     print(f"summary written: {result_path('backtest_summary.json')}")
     print(json.dumps(result.summary["performance"], ensure_ascii=False, indent=2))
+    return 0
+
+
+def _smoke_test(args: argparse.Namespace, config: dict) -> int:
+    tickers = args.tickers or DEFAULT_SMOKE_TICKERS
+    print(f"smoke-test start={args.start} end={args.end} tickers={len(tickers)}")
+    _fetch_prices(args.start, args.end, tickers)
+
+    universe = curated_universe_for(tickers)
+    write_csv(universe, raw_path("universe.csv"))
+    print(f"curated universe written: {raw_path('universe.csv')} ({len(universe)} rows)")
+
+    _validate_data()
+    result = run_backtest(
+        read_csv(raw_path("prices.csv")),
+        read_csv(raw_path("universe.csv")),
+        read_csv(raw_path("benchmark.csv")),
+        config,
+        start=args.start,
+        end=args.end,
+        source="pykrx",
+        write_results=True,
+    )
+    _print_smoke_summary(result.summary)
+    print(f"report: {result_path('report.html')}")
     return 0
 
 
@@ -202,6 +235,24 @@ def _require_columns(df: pd.DataFrame, columns: list[str], label: str) -> None:
     missing = set(columns).difference(df.columns)
     if missing:
         raise ValueError(f"{label} missing columns: {sorted(missing)}")
+
+
+def _print_smoke_summary(summary: dict) -> None:
+    performance = summary["performance"]
+    print("\nMVP 1 smoke-test summary")
+    print(f"reliability: {summary['reliability']['grade']} - {summary['reliability']['reason']}")
+    print(f"evaluation_start: {summary['evaluation']['start']}")
+    print(f"evaluation_end: {summary['evaluation']['end']}")
+    print(f"warmup_months_excluded: {summary['evaluation']['warmup_months']}")
+    print(f"cumulative_return: {performance['cumulative_return']:.4f}")
+    print(f"benchmark_cumulative_return: {performance['benchmark_cumulative_return']:.4f}")
+    print(f"excess_return: {performance['excess_return']:.4f}")
+    print(f"mdd: {performance['mdd']:.4f}")
+    print(f"turnover: {performance['turnover']:.4f}")
+    print(f"cost_impact: {performance['cost_impact']:.4f}")
+    print("risk_warnings:")
+    for warning in summary["risk_warnings"]:
+        print(f"- {warning}")
 
 
 if __name__ == "__main__":

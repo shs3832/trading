@@ -12,5 +12,5 @@ For pykrx:
 
 ```bash
 pip install -e ".[dev,pykrx]"
-python -m quant_lab.cli fetch-prices --start 2018-01-01 --end 2026-04-27
+python -m quant_lab.cli smoke-test
 ```

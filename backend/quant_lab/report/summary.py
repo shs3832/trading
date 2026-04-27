@@ -38,10 +38,14 @@ def write_html_report(summary: dict, monthly: pd.DataFrame, selected: pd.DataFra
   <p><strong>주의:</strong> 이 결과는 투자 조언 또는 수익 보장이 아니라 전략 검증 도구의 출력입니다.</p>
   <h2>Risk Warnings First</h2>
   <div class="warning"><ul>{warning_items}</ul></div>
-  <h2>Reliability Grade</h2>
+    <h2>Reliability Grade</h2>
   <p><strong>{summary['reliability']['grade']}</strong> - {summary['reliability']['reason']}</p>
-  <h2>Performance</h2>
+  <h2>Evaluation Window</h2>
+  <pre>{json.dumps(summary['evaluation'], ensure_ascii=False, indent=2)}</pre>
+  <h2>Evaluated Performance</h2>
   <pre>{json.dumps(summary['performance'], ensure_ascii=False, indent=2)}</pre>
+  <h2>Full Period Reference</h2>
+  <pre>{json.dumps(summary['full_period_performance'], ensure_ascii=False, indent=2)}</pre>
   <h2>Monthly Returns</h2>
   {monthly_html}
   <h2>Final Selected Stocks</h2>
