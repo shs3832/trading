@@ -119,6 +119,33 @@ python -m quant_lab.cli risk-check --date 2026-04-27
 - `reliability_grade.json`
 - `report.html`
 
+## 백테스트 신뢰도 확인
+
+다음 명령으로 MVP 0/1 신뢰도 검증 테스트를 실행합니다.
+
+```bash
+pytest backend/tests
+```
+
+현재 테스트는 아래 항목을 확인합니다.
+
+- 월별 결과가 월 1회 단위로 생성되는지
+- 리밸런싱일이 월별로 중복되지 않는지
+- 거래비용이 0 이상이고, 비용 차감 후 수익률이 `전 수익률 - 거래비용`인지
+- 벤치마크 수익률과 벤치마크 누적 지수가 결과에 포함되는지
+- 저유동성, 고변동성, 급등 과열 필터가 제외 사유로 실제 기록되는지
+- 최종 선정 종목과 제외 종목이 CSV로 저장되는지
+- `reliability_grade.json`에 백테스트 신뢰도 등급이 저장되는지
+
+결과 해석은 아래 순서로 합니다.
+
+1. `backtest_summary.json`의 `evaluation`에서 warm-up 제외 개월 수와 평가 시작일을 확인합니다.
+2. `performance.mdd`, `performance.turnover`, `performance.cost_impact`를 먼저 봅니다.
+3. `performance.excess_return`은 `benchmark_cumulative_return`과 함께 봅니다.
+4. `excluded_stocks.csv`에서 제외 사유가 의도대로 쌓이는지 확인합니다.
+5. `selected_stocks.csv`에서 특정 업종이나 시장에 과도하게 몰리지 않는지 확인합니다.
+6. `reliability_grade.json`이 C 또는 D라면 실전 판단용이 아니라 연구/점검용으로만 봅니다.
+
 ## 설정
 
 주요 설정은 `backend/config/strategy.yaml`과 `backend/config/risk.yaml`에 있습니다. MVP 1에서는 실제 실행 우선순위를 `strategy.yaml`에 둡니다. `risk.yaml`은 리스크 기준과 후속 확장 TODO를 문서화하는 보조 설정입니다.
