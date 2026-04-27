@@ -1,0 +1,29 @@
+risk:
+  max_position_weight: 0.05
+  max_sector_weight: 0.25
+  max_kosdaq_weight: 0.30
+  min_cash_weight: 0.00
+  allow_leverage: false
+  allow_short_selling: false
+  allow_derivatives: false
+  allow_intraday_trading: false
+
+liquidity:
+  prototype_min_avg_trading_value_20d: 1000000000
+  paper_min_avg_trading_value_20d: 3000000000
+  live_candidate_min_avg_trading_value_20d: 5000000000
+
+volatility:
+  exclude_top_volatility_percentile_20d: 20
+  exclude_top_volatility_percentile_60d: 20
+
+concentration:
+  max_same_sector_count: 5
+  max_sector_weight: 0.25
+  max_kosdaq_weight: 0.30
+
+todo:
+  mvp_1_unavailable_filters:
+    - KRX/KIND 관리종목, 투자주의환기, 거래정지, 투자경고 이력 연동
+    - 공시 기반 횡령/배임, 감사의견 비적정 탐지
+    - 정확한 업종/테마 분류 기반 쏠림 제한

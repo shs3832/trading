@@ -1,0 +1,77 @@
+project:
+  name: K-Quant Lab
+  strategy_name: Korea Monthly Defensive Multi-Factor 20
+
+market:
+  include_markets:
+    - KOSPI
+    - KOSDAQ
+  exclude_preferred_shares: true
+  exclude_spac: true
+  exclude_etf_etn: true
+
+rebalance:
+  frequency: monthly
+  day: last_trading_day
+  portfolio_size: 20
+  weighting: equal
+
+filters:
+  min_price_history_days: 252
+  min_avg_trading_value_20d: 1000000000
+  exclude_bottom_market_cap_percentile: 20
+  max_volatility_20d_percentile: 80
+  max_volatility_60d_percentile: 80
+  exclude_return_20d_above: 0.30
+  exclude_return_60d_above: 0.80
+  exclude_return_20d_below: -0.30
+  exclude_return_60d_below: -0.50
+  exclude_recent_limit_up: true
+  max_limit_up_count_20d: 1
+  stale_price_days: 20
+
+factors:
+  mvp1_weights:
+    momentum_6m: 0.40
+    liquidity_20d: 0.25
+    volatility_60d_inverse: 0.25
+    overheat_penalty: 0.10
+
+portfolio:
+  max_position_weight: 0.05
+  max_kosdaq_weight: 0.30
+  max_sector_weight: 0.25
+  min_cash_weight_normal: 0.00
+  min_cash_weight_risk_off: 0.50
+
+market_regime:
+  enabled: true
+  benchmark: KOSPI200
+  moving_average_days: 200
+  if_below_ma:
+    max_stock_weight: 0.50
+    min_cash_weight: 0.50
+    reduce_kosdaq_exposure: true
+    block_live_orders: true
+
+trading_cost:
+  buy_fee: 0.00015
+  sell_fee: 0.00015
+  sell_tax: 0.002
+  slippage: 0.001
+
+benchmark:
+  type: index_or_etf
+  symbol: KOSPI200
+
+report:
+  show_reliability_grade: true
+  show_data_limitations: true
+  show_exclusion_reasons: true
+  show_risk_warnings_first: true
+
+safety:
+  order_mode: disabled
+  allow_live_order: false
+  max_order_amount_krw: 0
+  max_daily_orders: 0
