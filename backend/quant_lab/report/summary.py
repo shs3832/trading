@@ -16,6 +16,7 @@ def write_html_report(summary: dict, monthly: pd.DataFrame, selected: pd.DataFra
     path.parent.mkdir(parents=True, exist_ok=True)
     warnings = summary.get("risk_warnings", [])
     warning_items = "".join(f"<li>{item}</li>" for item in warnings)
+    risk_summary_html = _risk_summary_table(summary.get("risk_summary", {}))
     selected_html = selected.tail(20).to_html(index=False) if not selected.empty else "<p>No selected stocks.</p>"
     excluded_html = excluded.tail(50).to_html(index=False) if not excluded.empty else "<p>No exclusions.</p>"
     monthly_html = monthly.to_html(index=False) if not monthly.empty else "<p>No monthly returns.</p>"
@@ -38,7 +39,9 @@ def write_html_report(summary: dict, monthly: pd.DataFrame, selected: pd.DataFra
   <p><strong>주의:</strong> 이 결과는 투자 조언 또는 수익 보장이 아니라 전략 검증 도구의 출력입니다.</p>
   <h2>Risk Warnings First</h2>
   <div class="warning"><ul>{warning_items}</ul></div>
-    <h2>Reliability Grade</h2>
+  <h2>Risk Summary</h2>
+  {risk_summary_html}
+  <h2>Reliability Grade</h2>
   <p><strong>{summary['reliability']['grade']}</strong> - {summary['reliability']['reason']}</p>
   <h2>Evaluation Window</h2>
   <pre>{json.dumps(summary['evaluation'], ensure_ascii=False, indent=2)}</pre>
@@ -59,3 +62,23 @@ def write_html_report(summary: dict, monthly: pd.DataFrame, selected: pd.DataFra
 """
     path.write_text(html, encoding="utf-8")
     return path
+
+
+def _risk_summary_table(risk_summary: dict) -> str:
+    if not risk_summary:
+        return "<p>No risk summary.</p>"
+    rows = [
+        ("평가 시작일", risk_summary.get("evaluation_start")),
+        ("평가 종료일", risk_summary.get("evaluation_end")),
+        ("Warm-up 제외 개월", risk_summary.get("warmup_months")),
+        ("최종 편입 종목 수", risk_summary.get("latest_selected_count")),
+        ("최종 코스닥 비중", f"{float(risk_summary.get('latest_kosdaq_weight', 0.0)):.2%}"),
+        ("최대 허용 코스닥 비중", f"{float(risk_summary.get('max_allowed_kosdaq_weight', 0.0)):.2%}"),
+        ("최대 업종", risk_summary.get("latest_max_sector")),
+        ("최대 업종 비중", f"{float(risk_summary.get('latest_max_sector_weight', 0.0)):.2%}"),
+        ("최대 허용 업종 비중", f"{float(risk_summary.get('max_allowed_sector_weight', 0.0)):.2%}"),
+        ("시장 위험 국면 개월", risk_summary.get("risk_off_months")),
+        ("총 제외 기록 수", risk_summary.get("total_exclusions")),
+    ]
+    body = "".join(f"<tr><th>{label}</th><td>{value}</td></tr>" for label, value in rows)
+    return f"<table><tbody>{body}</tbody></table>"

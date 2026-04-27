@@ -81,6 +81,7 @@ def test_result_csvs_and_reliability_grade_are_written():
     expected_files = {
         "selected_stocks.csv",
         "excluded_stocks.csv",
+        "risk_warnings.csv",
         "monthly_returns.csv",
         "equity_curve.csv",
         "backtest_summary.json",
@@ -91,9 +92,23 @@ def test_result_csvs_and_reliability_grade_are_written():
 
     selected = pd.read_csv(result_path("selected_stocks.csv"), dtype={"ticker": "string"})
     excluded = pd.read_csv(result_path("excluded_stocks.csv"), dtype={"ticker": "string"})
-    assert {"ticker", "name", "weight", "rebalance_date"}.issubset(selected.columns)
-    assert {"ticker", "name", "reasons", "date"}.issubset(excluded.columns)
+    warnings = pd.read_csv(result_path("risk_warnings.csv"))
+    assert {"ticker", "name", "market", "sector", "score", "weight", "selection_reason", "rebalance_date", "selected_rank"}.issubset(selected.columns)
+    assert {"ticker", "name", "reasons", "reason_descriptions", "date"}.issubset(excluded.columns)
+    assert {"category", "severity", "metric", "value", "message"}.issubset(warnings.columns)
+    assert excluded["reason_descriptions"].str.len().gt(0).all()
+    assert warnings["message"].str.len().gt(0).all()
 
     grade = json.loads(Path(result_path("reliability_grade.json")).read_text(encoding="utf-8"))
     assert grade["grade"] == result.summary["reliability"]["grade"]
     assert grade["grade"] in {"C", "D"}
+
+
+def test_summary_contains_risk_summary_for_report_header():
+    result = _sample_backtest()
+    risk_summary = result.summary["risk_summary"]
+
+    assert risk_summary["total_exclusions"] == len(result.excluded_stocks)
+    assert "exclusion_reason_counts" in risk_summary
+    assert "latest_kosdaq_weight" in risk_summary
+    assert "latest_max_sector_weight" in risk_summary

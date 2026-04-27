@@ -119,6 +119,18 @@ python -m quant_lab.cli risk-check --date 2026-04-27
 - `reliability_grade.json`
 - `report.html`
 
+`risk_warnings.csv`는 사람이 읽는 경고뿐 아니라 후속 분석이 가능하도록 아래 컬럼으로 저장됩니다.
+
+- `category`: 평가 구간, 포트폴리오, 시장 레짐, 신뢰도, 제외 사유 등 경고 분류
+- `severity`: `info` 또는 `warning`
+- `metric`: 관련 지표 이름
+- `value`: 관련 지표 값
+- `message`: 리포트에 표시할 설명
+
+`excluded_stocks.csv`는 코드형 `reasons`와 함께 `reason_descriptions`를 저장합니다. 예를 들어 `low_liquidity`는 최근 20거래일 평균 거래대금이 기준보다 낮다는 설명으로 함께 표시됩니다.
+
+`selected_stocks.csv`는 월별 최종 편입 내역을 보존하며 `rebalance_date`, `selected_rank`, `ticker`, `name`, `market`, `sector`, `weight`, `score`, `selection_reason`을 우선 컬럼으로 둡니다.
+
 ## 백테스트 신뢰도 확인
 
 다음 명령으로 MVP 0/1 신뢰도 검증 테스트를 실행합니다.

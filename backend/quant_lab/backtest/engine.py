@@ -8,6 +8,11 @@ from quant_lab.backtest.performance import summarize_monthly_returns
 from quant_lab.backtest.reliability import reliability_grade
 from quant_lab.data.storage import result_path, write_csv
 from quant_lab.report.summary import write_html_report, write_summary_json
+from quant_lab.risk.explanations import (
+    build_risk_summary,
+    build_structured_risk_warnings,
+    enrich_exclusion_reasons,
+)
 from quant_lab.risk.market_regime import is_risk_off
 from quant_lab.strategy.factors import score_candidates
 from quant_lab.strategy.filters import apply_risk_filters
@@ -91,16 +96,20 @@ def run_backtest(
     monthly["benchmark_equity"] = (1 + monthly["benchmark_return"]).cumprod()
     evaluated_monthly, evaluation = _evaluation_window(monthly)
     equity = monthly[["date", "equity", "benchmark_equity"]].copy()
-    selected = pd.concat(selected_rows, ignore_index=True) if selected_rows else pd.DataFrame()
+    selected = _prepare_selected_stocks(pd.concat(selected_rows, ignore_index=True) if selected_rows else pd.DataFrame())
     excluded_all = pd.concat(excluded_rows, ignore_index=True) if excluded_rows else pd.DataFrame(columns=["date", "ticker", "name", "market", "reasons"])
+    excluded_all = enrich_exclusion_reasons(excluded_all)
+    sector = pd.DataFrame(sector_rows)
     reliability = reliability_grade(source)
-    risk_warnings = _risk_warnings(monthly, excluded_all, source, evaluation)
+    risk_summary = build_risk_summary(monthly, excluded_all, sector, evaluation, config)
+    risk_warnings = _risk_warnings(monthly, excluded_all, source, evaluation, risk_summary)
     summary = {
         "project": config["project"],
         "period": {"start": str(prices["date"].min().date()), "end": str(prices["date"].max().date())},
         "evaluation": evaluation,
         "performance": summarize_monthly_returns(evaluated_monthly),
         "full_period_performance": summarize_monthly_returns(monthly),
+        "risk_summary": risk_summary,
         "reliability": {
             "grade": reliability.grade,
             "reason": reliability.reason,
@@ -116,7 +125,7 @@ def run_backtest(
     }
 
     if write_results:
-        _write_results(summary, monthly, equity, selected, excluded_all, pd.DataFrame(sector_rows))
+        _write_results(summary, monthly, equity, selected, excluded_all, sector)
     return BacktestResult(summary, monthly, equity, selected, excluded_all)
 
 
@@ -195,6 +204,30 @@ def _sector_exposure_rows(portfolio: pd.DataFrame, date: pd.Timestamp) -> list[d
     return rows
 
 
+def _prepare_selected_stocks(selected: pd.DataFrame) -> pd.DataFrame:
+    if selected.empty:
+        return selected
+    prepared = selected.copy()
+    prepared["selected_rank"] = prepared.groupby("rebalance_date")["score"].rank(method="first", ascending=False).astype(int)
+    priority = [
+        "rebalance_date",
+        "selected_rank",
+        "ticker",
+        "name",
+        "market",
+        "sector",
+        "weight",
+        "cash_weight",
+        "score",
+        "selection_reason",
+        "momentum_6m_score",
+        "liquidity_20d_score",
+        "volatility_60d_inverse_score",
+        "overheat_penalty_score",
+    ]
+    return prepared[[column for column in priority if column in prepared.columns] + [column for column in prepared.columns if column not in priority]]
+
+
 def _evaluation_window(monthly: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     if monthly.empty:
         return monthly, {
@@ -226,7 +259,7 @@ def _evaluation_window(monthly: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     }
 
 
-def _risk_warnings(monthly: pd.DataFrame, excluded: pd.DataFrame, source: str, evaluation: dict) -> list[str]:
+def _risk_warnings(monthly: pd.DataFrame, excluded: pd.DataFrame, source: str, evaluation: dict, risk_summary: dict) -> list[str]:
     warnings = [
         "수익률보다 MDD, 회전율, 거래비용 반영 후 성과를 우선 확인하세요.",
         "현재 결과는 투자 조언 또는 수익 보장이 아닙니다.",
@@ -238,8 +271,12 @@ def _risk_warnings(monthly: pd.DataFrame, excluded: pd.DataFrame, source: str, e
     if not monthly.empty and monthly["risk_off"].any():
         warnings.append("일부 구간에서 시장 레짐 위험 국면이 감지되어 현금 비중이 확대되었습니다.")
     if not excluded.empty:
-        top_reasons = excluded["reasons"].str.get_dummies(sep="; ").sum().sort_values(ascending=False).head(3)
-        warnings.append("주요 제외 사유: " + ", ".join(f"{key} {value}건" for key, value in top_reasons.items()))
+        top_reasons = list(risk_summary["exclusion_reason_counts"].items())[:3]
+        warnings.append("주요 제외 사유: " + ", ".join(f"{key} {value}건" for key, value in top_reasons))
+    warnings.append(
+        f"최종 포트폴리오 코스닥 비중 {risk_summary['latest_kosdaq_weight']:.2%}, "
+        f"최대 업종 비중 {risk_summary['latest_max_sector_weight']:.2%}입니다."
+    )
     warnings.append("TODO: KRX/KIND 관리종목, 거래정지, 투자경고 이력은 MVP 1 이후 별도 연동이 필요합니다.")
     return warnings
 
@@ -251,6 +288,6 @@ def _write_results(summary: dict, monthly: pd.DataFrame, equity: pd.DataFrame, s
     write_csv(monthly, result_path("monthly_returns.csv"))
     write_csv(selected, result_path("selected_stocks.csv"))
     write_csv(excluded, result_path("excluded_stocks.csv"))
-    write_csv(pd.DataFrame({"warning": summary["risk_warnings"]}), result_path("risk_warnings.csv"))
+    write_csv(build_structured_risk_warnings(summary), result_path("risk_warnings.csv"))
     write_csv(sector, result_path("sector_exposure.csv"))
     write_html_report(summary, monthly, selected, excluded, result_path("report.html"))
